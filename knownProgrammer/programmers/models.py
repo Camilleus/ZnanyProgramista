@@ -81,6 +81,24 @@ class ProgrammerProfile(models.Model):
             return None
 
 
+class HiringProfile(models.Model):
+    user_id = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                                   related_name='hiring_profile')
+    company_name = models.CharField(max_length=200)
+    description = models.TextField(max_length=5000)
+    website = models.URLField(max_length=1000, blank=True, null=True)
+
+    def __str__(self):
+        return f"Hiring profile of {self.user_id.email} ({self.company_name})"
+
+    @classmethod
+    def get_profile_by_user_id(cls, user_id):
+        try:
+            return cls.objects.get(user_id=user_id)
+        except HiringProfile.DoesNotExist:
+            return None
+
+
 class Rating(models.Model):
     programmer = models.ForeignKey(ProgrammerProfile, related_name='ratings', on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name='ratings_given', on_delete=models.CASCADE)

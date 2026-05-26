@@ -4,10 +4,11 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponseNotFound, HttpResponseForbidden
+from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import ListView
 
-from accounts.models import CustomUser, DEFAULT_AVATAR
+from accounts.models import CustomUser, DEFAULT_AVATAR, Swipe
 from programmers.filters import ProgrammerFilter
 from programmers.forms import ProgrammerCreationModelForm, RatingForm, AvatarUploadForm
 from programmers.models import ProgrammerProfile, Rating
@@ -409,15 +410,76 @@ def my_profile_view(request, id):
         raise PermissionDenied("You do not have permission to see someone profile.")
     user = get_object_or_404(CustomUser, id=request.user.id)
     if request.method == "GET":
-        if user.is_dev == False:
-            ctx = {
-                'user': user
-            }
-            return render(request, "programmers/my_profile.html", context=ctx)
+        if user.account_type == 'HIRING':
+            profile = HiringProfile.get_profile_by_user_id(user.id)
         else:
-            programmer = ProgrammerProfile.get_profile_by_user_id(user.id)
-            ctx = {
-                'user': user,
-                'programmer': programmer,
-            }
-            return render(request, "programmers/my_profile.html", context=ctx)
+            profile = ProgrammerProfile.get_profile_by_user_id(user.id)
+
+        ctx = {
+            'user': user,
+            'profile': profile,
+        }
+        return render(request, "programmers/my_profile.html", context=ctx)
+
+
+@login_required(login_url="/accounts/login/")
+def discovery_view(request):
+    user = request.user
+    if user.account_type == 'HIRING':
+        target_type = 'EMPLOYABLE'
+        # Get programmers that the user hasn't swiped on yet
+        swiped_ids = Swipe.objects.filter(swiper=user).values_list('swiped_on_id', flat=True)
+        potential_matches = CustomUser.objects.filter(account_type=target_type).exclude(id__in=swiped_ids)
+    else:
+        target_type = 'HIRING'
+        # Get hiring users that the user hasn't swiped on yet
+        swiped_ids = Swipe.objects.filter(swiper=user).values_list('swiped_on_id', flat=True)
+        potential_matches = CustomUser.objects.filter(account_type=target_type).exclude(id__in=swiped_ids)
+
+    ctx = {
+        'potential_matches': potential_matches,
+    }
+    return render(request, "programmers/discovery.html", context=ctx)
+
+
+@login_required(login_url="/accounts/login/")
+def swipe_action(request):
+    if request.method == 'POST':
+        swiped_on_id = request.POST.get('swiped_on_id')
+        is_like = request.POST.get('is_like') == 'true'
+        swiped_on = get_object_or_404(CustomUser, id=swiped_on_id)
+
+        swipe, created = Swipe.objects.get_or_create(
+            swiper=request.user,
+            swiped_on=swiped_on,
+            defaults={'is_like': is_like}
+        )
+
+        match = False
+        if is_like:
+            # Check if there is a reciprocal like
+            reciprocal_swipe = Swipe.objects.filter(
+                swiper=swiped_on,
+                swiped_on=request.user,
+                is_like=True
+            ).exists()
+            if reciprocal_swipe:
+                match = True
+
+        return JsonResponse({'status': 'success', 'match': match})
+    return JsonResponse({'status': 'error'}, status=400)
+
+
+@login_required(login_url="/accounts/login/")
+def matches_view(request):
+    user = request.user
+    # A match exists if both users liked each other
+    likes_given = Swipe.objects.filter(swiper=user, is_like=True).values_list('swiped_on_id', flat=True)
+    matches = Swipe.objects.filter(swiper_id__in=likes_given, swiped_on=user, is_like=True)
+
+    match_users = [m.swiper for m in matches]
+
+    ctx = {
+        'matches': match_users,
+    }
+    return render(request, "programmers/matches.html", context=ctx)

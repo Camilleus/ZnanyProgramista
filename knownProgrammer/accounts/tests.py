@@ -110,6 +110,7 @@ class RegisterUserViewTest(TestCase):
             'email': 'test@example.com',
             'password1': 'testpassword',
             'password2': 'testpassword',
+            'account_type': 'EMPLOYABLE',
         }
 
         # POST

@@ -1,0 +1,209 @@
+{% extends "accounts/base.html" %}
+{% load static %}
+
+{% block title %}Discovery{% endblock %}
+
+{% block body %}
+<style>
+    .discovery-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 80vh;
+        overflow: hidden;
+        position: relative;
+    }
+
+    .tinder-card {
+        position: absolute;
+        width: 350px;
+        height: 500px;
+        background-color: white;
+        border-radius: 20px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        display: flex;
+        flex-direction: column;
+        cursor: grab;
+        transition: transform 0.3s ease, opacity 0.3s ease;
+        user-select: none;
+    }
+
+    .tinder-card img {
+        width: 100%;
+        height: 70%;
+        object-fit: cover;
+        border-top-left-radius: 20px;
+        border-top-right-radius: 20px;
+        pointer-events: none;
+    }
+
+    .tinder-card .info {
+        padding: 20px;
+    }
+
+    .tinder-card h3 {
+        margin: 0;
+        font-size: 24px;
+    }
+
+    .tinder-card p {
+        color: #777;
+        margin-top: 5px;
+    }
+
+    .controls {
+        position: fixed;
+        bottom: 50px;
+        display: flex;
+        gap: 20px;
+    }
+
+    .btn-swipe {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        border: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 24px;
+        color: white;
+        box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        cursor: pointer;
+        transition: transform 0.2s;
+    }
+
+    .btn-swipe:active {
+        transform: scale(0.9);
+    }
+
+    .btn-pass { background-color: #ff4444; }
+    .btn-like { background-color: #00c851; }
+
+    #match-notification {
+        position: fixed;
+        top: 20%;
+        left: 50%;
+        transform: translateX(-50%);
+        background-color: #ff4081;
+        color: white;
+        padding: 20px 40px;
+        border-radius: 50px;
+        font-size: 24px;
+        font-weight: bold;
+        display: none;
+        z-index: 1000;
+        box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+    }
+</style>
+
+<div class="discovery-container" id="card-container">
+    <div id="match-notification">It's a Match! 🎉</div>
+
+    {% for profile_user in potential_matches %}
+    <div class="tinder-card" data-user-id="{{ profile_user.id }}">
+        <img src="{{ profile_user.avatar }}" alt="{{ profile_user.first_name }}">
+        <div class="info">
+            <h3>{{ profile_user.first_name }} {{ profile_user.last_name }}</h3>
+            <p>{{ profile_user.get_account_type_display }}</p>
+            {% if profile_user.programmer_profile %}
+                <p>{{ profile_user.programmer_profile.experience }} - {{ profile_user.programmer_profile.wage }} $/h</p>
+            {% elif profile_user.hiring_profile %}
+                <p>{{ profile_user.hiring_profile.company_name }}</p>
+            {% endif %}
+        </div>
+    </div>
+    {% empty %}
+    <div class="text-center">
+        <h2>No more profiles to show!</h2>
+        <p>Check back later or view your <a href="{% url 'matches' %}">matches</a>.</p>
+    </div>
+    {% endfor %}
+
+    {% if potential_matches %}
+    <div class="controls">
+        <button class="btn-swipe btn-pass" onclick="swipeLeft()">✖</button>
+        <button class="btn-swipe btn-like" onclick="swipeRight()">❤</button>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+    let cards = document.querySelectorAll('.tinder-card');
+    let currentIndex = cards.length - 1;
+
+    function swipeLeft() {
+        if (currentIndex < 0) return;
+        let card = cards[currentIndex];
+        card.style.transform = 'translateX(-1000px) rotate(-30deg)';
+        card.style.opacity = '0';
+        recordSwipe(card.dataset.userId, false);
+        currentIndex--;
+    }
+
+    function swipeRight() {
+        if (currentIndex < 0) return;
+        let card = cards[currentIndex];
+        card.style.transform = 'translateX(1000px) rotate(30deg)';
+        card.style.opacity = '0';
+        recordSwipe(card.dataset.userId, true);
+        currentIndex--;
+    }
+
+    function recordSwipe(userId, isLike) {
+        fetch('{% url "swipe" %}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: `swiped_on_id=${userId}&is_like=${isLike}`
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.match) {
+                showMatchNotification();
+            }
+        });
+    }
+
+    function showMatchNotification() {
+        let notification = document.getElementById('match-notification');
+        notification.style.display = 'block';
+        setTimeout(() => {
+            notification.style.display = 'none';
+        }, 3000);
+    }
+
+    // Basic drag support
+    cards.forEach(card => {
+        let startX;
+        card.addEventListener('mousedown', e => {
+            startX = e.clientX;
+            card.style.transition = 'none';
+        });
+
+        document.addEventListener('mousemove', e => {
+            if (!startX) return;
+            let moveX = e.clientX - startX;
+            let rotation = moveX / 20;
+            card.style.transform = `translateX(${moveX}px) rotate(${rotation}deg)`;
+        });
+
+        document.addEventListener('mouseup', e => {
+            if (!startX) return;
+            let moveX = e.clientX - startX;
+            card.style.transition = 'transform 0.3s ease, opacity 0.3s ease';
+            if (moveX > 150) {
+                swipeRight();
+            } else if (moveX < -150) {
+                swipeLeft();
+            } else {
+                card.style.transform = '';
+            }
+            startX = null;
+        });
+    });
+</script>
+{% endblock %}
