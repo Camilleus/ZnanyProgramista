@@ -1,0 +1,30 @@
+{% extends "accounts/base.html" %}
+
+{% block title %}Your Matches{% endblock %}
+
+{% block body %}
+<div class="container mt-5">
+    <h2 class="mb-4">Your Matches</h2>
+    <div class="row">
+        {% for match in matches %}
+        <div class="col-md-3 mb-4">
+            <div class="card h-100 shadow-sm">
+                <img src="{{ match.avatar }}" class="card-img-top" alt="{{ match.first_name }}">
+                <div class="card-body">
+                    <h5 class="card-title">{{ match.first_name }} {{ match.last_name }}</h5>
+                    <p class="card-text text-muted">{{ match.get_account_type_display }}</p>
+                    <div class="d-grid gap-2">
+                        <a href="{% url 'send_message' match.id %}" class="btn btn-primary btn-sm">Message</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12 text-center">
+            <p class="lead">No matches yet. Keep swiping!</p>
+            <a href="{% url 'discovery' %}" class="btn btn-outline-primary">Go to Discovery</a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

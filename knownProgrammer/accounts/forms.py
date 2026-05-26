@@ -16,6 +16,7 @@ class SignUpForm(UserCreationForm):
             'email',
             'first_name',
             'last_name',
+            'account_type',
         ]
 
 

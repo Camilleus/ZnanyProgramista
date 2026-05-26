@@ -57,6 +57,7 @@ class ProgrammerProfileTests(TestCase):
             last_name="User",
             password1="admin123123",
             password2="admin123123",
+            account_type='EMPLOYABLE',
         )
 
         # PROGRAMMERS
